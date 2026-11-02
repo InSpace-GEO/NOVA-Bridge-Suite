@@ -3,7 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class Nova_Bridge_Suite_Recipe_Builders {
-    const BUILDERS = [ 'elementor', 'gutenberg', 'flatsome', 'wpbakery', 'avada', 'divi4', 'divi5', 'beaver', 'breakdance' ];
+    const BUILDERS = [ 'elementor', 'gutenberg', 'flatsome', 'enfold', 'wpbakery', 'avada', 'divi4', 'divi5', 'beaver', 'breakdance' ];
     private static $adapters = [];
 
     public static function register(): void {
@@ -20,6 +20,9 @@ final class Nova_Bridge_Suite_Recipe_Builders {
             if ( 'flatsome' === $builder ) {
                 require_once __DIR__ . '/class-nova-bridge-suite-recipe-flatsome.php';
                 self::$adapters[ $builder ] = new Nova_Bridge_Suite_Recipe_Flatsome();
+            } elseif ( 'enfold' === $builder ) {
+                require_once __DIR__ . '/class-nova-bridge-suite-recipe-enfold.php';
+                self::$adapters[ $builder ] = new Nova_Bridge_Suite_Recipe_Enfold();
             } else { self::$adapters[ $builder ] = 'elementor' === $builder ? new Nova_Bridge_Suite_Recipe_Elementor() : new Nova_Bridge_Suite_Recipe_Native_Adapter( $builder ); }
         }
         return self::$adapters[ $builder ];
@@ -61,6 +64,8 @@ final class Nova_Bridge_Suite_Recipe_Builders {
         if ( preg_match( '/\[fusion_/i', $content ) || ! empty( get_post_meta( $post_id, '_fusion_builder_shortcodes', true ) ) ) { $builders[] = 'avada'; }
         require_once __DIR__ . '/class-nova-bridge-suite-recipe-flatsome.php';
         if ( Nova_Bridge_Suite_Recipe_Flatsome::has_document( $content ) ) { $builders[] = 'flatsome'; }
+        require_once __DIR__ . '/class-nova-bridge-suite-recipe-enfold.php';
+        if ( 'active' === get_post_meta( $post_id, '_aviaLayoutBuilder_active', true ) || Nova_Bridge_Suite_Recipe_Enfold::has_document( $content ) ) { $builders[] = 'enfold'; }
         if ( in_array( get_post_meta( $post_id, '_fl_builder_enabled', true ), [ true, 1, '1', 'true', 'yes', 'on' ], true ) || ! empty( get_post_meta( $post_id, '_fl_builder_data', true ) ) ) { $builders[] = 'beaver'; }
         if ( ! empty( get_post_meta( $post_id, '_breakdance_data', true ) ) ) { $builders[] = 'breakdance'; }
         // Flatsome's native block is a shortcode carrier, not a second builder.

@@ -16,10 +16,19 @@ Built-in publishing providers are:
 | WordPress blocks (`gutenberg`) | Update the retained post ID with the complete serialized block document and retained native settings. | The content capabilities above and WordPress block parsing/serialization. |
 | Elementor (`elementor`) | Use the existing Elementor bridge's known-ID document update. | Elementor, its NOVA bridge and document lifecycle, available widgets, and Elementor support for the selected post type. |
 | Flatsome UX Builder (`flatsome`) | Save the retained post ID's native shortcode document, title, excerpt, template and captured page design settings. | The active Flatsome theme and a registered destination with native create/edit/publish permissions. |
+| Enfold / Avia Layout Builder (`enfold`) | Save WordPress content, the active Avia editor document, its shortcode tree, and the captured page presentation on the retained post ID. | An active Enfold parent or child theme with Avia enabled for the target post type and the actor's native create/edit/publish permissions. |
 
 These providers share the same writer journal, ownership checks, exact URL resolution, publication policy, and recovery flow. The journal reserves a post ID before calling a provider. A provider saves that ID; it must never create another item. Successful publication requires native readback of the fitted document, settings, identity, and intended URL. Existing items of the matching type retain their ID and URL when adopting the saved layout.
 
 A newer authorized content version replaces the saved layout even when the page's content, styling or images changed after the previous publication, including manual edits. Planning captures the current page as the new operation's baseline instead of requiring the previous success's whole-page fingerprint. Page identity, ownership, editing permissions, stale-version rejection and interrupted-write recovery still apply. Changes during an already planned operation and incorrect native readback remain detectable; old operation records are not rewritten to manufacture a matching baseline.
+
+### Enfold / Avia Layout Builder
+
+Choose a page or post designed with Avia as the example for a fixed layout. The mapping stores the native shortcode layout and responsive attributes, WordPress page template, and Enfold's sidebar, footer and header settings. Select the content fields NOVA should fill, such as a heading, text block, button label or link, an image, a section background, or the WordPress featured image. Image bindings set both the local attachment ID and URL while retaining the selected size. Unselected elements keep their captured design. Intentionally dynamic elements such as post-content references and global element templates remain linked and protected; their live sources must stay available.
+
+Creating a page from a saved mapping does not require the example page. On both creation and updates the provider assigns stable element IDs for the target, saves Avia's active editor data, rebuilds the shortcode tree, and refreshes the target's CSS. Readback verifies that the WordPress and Avia documents, tree and presentation match before reporting success. The existing V3 posting-service contract is unchanged.
+
+Verified on Enfold 8.3: after deleting the examples, the writer created a Page and a Post from their stored mappings and updated both in place. Enfold rendered the mapped content and media, and its native editor loaded the updated layout for each draft. Other Enfold versions have not been verified.
 
 ### Flatsome UX Builder
 

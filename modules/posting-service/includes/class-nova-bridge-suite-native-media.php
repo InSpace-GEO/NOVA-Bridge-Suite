@@ -20,14 +20,14 @@ final class Nova_Bridge_Suite_Native_Media {
         // Media controls may omit their empty id/url leaf; only their existing object may be completed.
         $current[$leaf] = $value; return true;
     }
-    private static function flatsome_pointer( string $target ): ?array {
+    private static function shortcode_pointer( string $builder, string $target ): ?array {
         if ( ! preg_match( '#^/document/(?:0|[1-9][0-9]*)(?:/children/(?:0|[1-9][0-9]*))*/attributes/[a-zA-Z_][a-zA-Z0-9_-]*$#D', $target ) ) { return null; }
-        return array_merge( [ 'flatsome_document' ], explode( '/', substr( $target, strlen( '/document/' ) ) ) );
+        return array_merge( [ $builder . '_document' ], explode( '/', substr( $target, strlen( '/document/' ) ) ) );
     }
     public static function validate( string $builder, array $payload ) {
         if ( ! array_key_exists( 'nova_media', $payload ) ) { return true; }
         if ( ! is_array( $payload['nova_media'] ) ) { return self::error( 'The native image manifest is invalid.' ); }
-        $featured = false; $targets = [];
+        $featured = false; $targets = []; $shortcode_fields = null;
         foreach ( $payload['nova_media'] as $target => $entry ) {
             if ( ! is_string( $target ) || ! is_array( $entry ) || ! is_string( $entry['url'] ?? null ) || ( isset( $entry['clear'] ) && ! is_bool( $entry['clear'] ) ) ) { return self::error( 'The native image binding is invalid.' ); }
             if ( ! empty( $entry['clear'] ) ? '' !== $entry['url'] : '' === trim( $entry['url'] ) ) { return self::error( 'The native image binding needs a source URL or an explicit clear instruction.' ); }
@@ -40,18 +40,22 @@ final class Nova_Bridge_Suite_Native_Media {
                 $url_path = self::pointer( $url_target ); $id_path = self::pointer( $id_target ); $test = $payload;
                 if ( ! $url_path || ! $id_path || ! self::place( $test, $url_path, '' ) || ! self::place( $test, $id_path, 0 ) ) { return self::error( 'A native image target no longer belongs to its compiled media control.' ); }
                 $targets[$url_target] = true;
-            } elseif ( 'flatsome' === ( $entry['kind'] ?? '' ) && 'flatsome' === $builder ) {
-                $id_target = $entry['id_target'] ?? '';
-                if ( ! is_string( $id_target ) || $target !== $id_target || isset( $targets[$id_target] ) || ! ( $path = self::flatsome_pointer( $id_target ) ) ) { return self::error( 'The native shortcode image target is invalid.' ); }
+            } elseif ( in_array( $builder, [ 'flatsome', 'enfold' ], true ) && $builder === ( $entry['kind'] ?? '' ) ) {
+                $id_target = $entry['id_target'] ?? null;
+                $binding_target = 'enfold' === $builder ? ( $entry['url_target'] ?? null ) : $id_target;
+                if ( $target !== $binding_target || ! is_string( $id_target ) || ! ( $id_path = self::shortcode_pointer( $builder, $id_target ) ) ) { return self::error( 'The native shortcode image target is invalid.' ); }
                 $test = $payload;
-                if ( ! self::place( $test, $path, 0 ) ) { return self::error( 'The native shortcode image target no longer belongs to its captured layout.' ); }
-                require_once dirname( __DIR__, 2 ) . '/api-mapping-context/includes/class-nova-bridge-suite-recipe-flatsome.php';
-                $adapter = new Nova_Bridge_Suite_Recipe_Flatsome();
-                $description = $adapter->describe( [ 'document' => $payload['flatsome_document'], 'template' => $payload['template'] ?? '', 'meta' => $payload['meta'] ?? [] ] );
-                if ( is_wp_error( $description ) ) { return $description; }
-                $field = array_column( $description['fields'] ?? [], null, 'target' )[$id_target] ?? [];
-                if ( ( $field['native_media']['kind'] ?? '' ) !== 'flatsome' || ( $field['native_media']['id_target'] ?? '' ) !== $id_target || empty( $field['writable'] ) ) { return self::error( 'Only a captured UX Builder image control can receive an imported image.' ); }
-                $targets[$id_target] = true;
+                if ( ! self::place( $test, $id_path, 0 ) ) { return self::error( 'The native shortcode image target no longer belongs to its captured layout.' ); }
+                if ( 'enfold' === $builder && ( ! ( $url_path = self::shortcode_pointer( $builder, $target ) ) || ! self::place( $test, $url_path, '' ) ) ) { return self::error( 'The native shortcode image URL target is invalid.' ); }
+                if ( null === $shortcode_fields ) {
+                    require_once dirname( __DIR__, 2 ) . '/api-mapping-context/includes/class-nova-bridge-suite-recipe-builders.php';
+                    $adapter = Nova_Bridge_Suite_Recipe_Builders::adapter( $builder );
+                    $description = $adapter->describe( [ 'document' => $payload[$builder . '_document'], 'template' => $payload['template'] ?? '', 'meta' => $payload['meta'] ?? [] ] );
+                    if ( is_wp_error( $description ) ) { return $description; }
+                    $shortcode_fields = array_column( $description['fields'] ?? [], null, 'target' );
+                }
+                $field = $shortcode_fields[$target] ?? []; $spec = $field['native_media'] ?? [];
+                if ( empty( $field['writable'] ) || ( $spec['kind'] ?? '' ) !== $builder || ( $spec['id_target'] ?? '' ) !== $id_target || ( 'enfold' === $builder && ( $spec['url_target'] ?? '' ) !== $target ) ) { return self::error( 'Only a captured native shortcode image control can receive an imported image.' ); }
             } else { return self::error( 'This builder has no native handler for the selected image control.' ); }
         }
         return true;
@@ -79,7 +83,10 @@ final class Nova_Bridge_Suite_Native_Media {
                     if ( ! is_string( $url ) || '' === $url ) { return self::error( 'The retained native image has no readable attachment URL.' ); }
                 }
                 if ( 'featured' === $entry['kind'] ) { $result['featured'] = $id; }
-                elseif ( 'flatsome' === $entry['kind'] ) { self::place( $result['payload'], self::flatsome_pointer( $entry['id_target'] ), (string) $id ); }
+                elseif ( in_array( $entry['kind'], [ 'flatsome', 'enfold' ], true ) ) {
+                    self::place( $result['payload'], self::shortcode_pointer( $builder, $entry['id_target'] ), (string) $id );
+                    if ( 'enfold' === $entry['kind'] ) { self::place( $result['payload'], self::shortcode_pointer( $builder, $entry['url_target'] ), $url ); }
+                }
                 else { self::place( $result['payload'], self::pointer( $entry['url_target'] ), $url ); self::place( $result['payload'], self::pointer( $entry['id_target'] ), $id ); }
             }
         } catch ( Throwable $error ) { return self::error( 'The native image result is not yet verified. Recover this same operation before continuing.' ); }

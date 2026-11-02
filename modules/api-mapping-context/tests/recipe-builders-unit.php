@@ -162,6 +162,9 @@ recipe_assert( $gutenberg_compiled['writer_payload']['native_document'] === get_
 function field_target( array $fields, string $target ): array { foreach ( $fields as $field ) { if ( $field['target'] === $target ) { return $field; } } return []; }
 $carrier_cases = [
     [ '<p>Plain content</p>', [], [] ],
+    [ '<p>Public projection</p>', [ '_aviaLayoutBuilder_active' => 'active' ], [ 'enfold' ] ],
+    [ '[av_section][av_textblock]Saved native layout[/av_textblock][/av_section]', [], [ 'enfold' ] ],
+    [ '<p>Switched back to the default editor.</p>', [ '_aviaLayoutBuilder_active' => '', '_aviaLayoutBuilderCleanData' => '[av_textblock]Previous layout[/av_textblock]' ], [] ],
     [ '<p>Plain content</p>', [ '_fl_builder_data' => [ 'old-native-node' => [] ], '_fl_builder_enabled' => false ], [ 'beaver' ] ],
     [ '<p>Plain content</p>', [ '_elementor_data' => '[{"id":"stored"}]', '_elementor_edit_mode' => '' ], [ 'elementor' ] ],
     [ '<!-- wp:divi/placeholder --><!-- wp:dsm/button /--><!-- /wp:divi/placeholder -->', [], [ 'divi5' ] ],
