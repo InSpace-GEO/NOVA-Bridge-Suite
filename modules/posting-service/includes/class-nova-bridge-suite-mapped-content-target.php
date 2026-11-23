@@ -99,8 +99,30 @@ final class Nova_Bridge_Suite_Mapped_Content_Target {
         foreach ( $segments as $segment ) { $slug = rawurldecode( $segment ); if ( '' === $slug || strlen( $slug ) > 180 || sanitize_title( $slug ) !== $slug ) { return self::error( 'create_slug', 'The planned URL must use canonical native slugs.' ); } }
         $slug = rawurldecode( array_pop( $segments ) ); $parent = 0;
         if ( $segments ) { $parentUrl = $wanted['origin'] . $sides[0] . implode( '/', $segments ) . $sides[1]; $resolved = self::resolve( $parentUrl, $resource ); if ( is_wp_error( $resolved ) ) { return $resolved; } $parent = $resolved['reference_id']; }
-        $occupied = self::resolve( $url ); if ( ! is_wp_error( $occupied ) ) { return self::error( 'target_exists', 'The planned URL already belongs to an existing native item.' ); } if ( 'nova_mapped_target_not_found' !== $occupied->get_error_code() ) { return $occupied; }
+        $free = self::unoccupied( $url, $slug ); if ( is_wp_error( $free ) ) { return $free; }
         return [ 'slug' => $slug, 'parent' => $parent, 'target_url' => $wanted['identity'] ] + ( null !== $language ? [ 'language' => $language, 'native_language' => $native_language ] : [] );
+    }
+    /** Creation must not shadow a URL already routed by any public post type, including ones outside the editable catalog (e.g. show_ui=false CPTs). */
+    public static function unoccupied( string $url, string $slug ) {
+        $occupied = self::resolve( $url ); if ( ! is_wp_error( $occupied ) ) { return self::error( 'target_exists', 'The planned URL already belongs to an existing native item.' ); } if ( 'nova_mapped_target_not_found' !== $occupied->get_error_code() ) { return $occupied; }
+        $owner = self::uncatalogued_owner( $url, $slug ); if ( is_wp_error( $owner ) ) { return $owner; }
+        return '' === $owner ? true : self::error( 'target_exists', 'The planned URL already belongs to a native ' . $owner . ' item that this connector cannot edit. No item was created.', 409 );
+    }
+    /** Slug-based permalinks need post_name === last URL segment, so one name query per type finds any owner. */
+    private static function uncatalogued_owner( string $url, string $slug ) {
+        $wanted = self::owned_url( $url ); if ( is_wp_error( $wanted ) ) { return $wanted; }
+        $inspected = [];
+        foreach ( Nova_Bridge_Suite_Document_Mapping::resources() as $resource ) { if ( 'post_type' === ( $resource['type'] ?? '' ) && ! empty( $resource['can_inspect_existing'] ) && empty( $resource['coming_soon'] ) && ( $resource['availability'] ?? '' ) === 'available' ) { $inspected[ $resource['post_type'] ] = true; } }
+        foreach ( (array) get_post_types( [], 'objects' ) as $type ) {
+            $name = $type->name ?? ''; if ( '' === $name || 'attachment' === $name || isset( $inspected[ $name ] ) || ( empty( $type->public ) && empty( $type->publicly_queryable ) ) ) { continue; }
+            $ids = get_posts( [ 'post_type' => $name, 'name' => $slug, 'post_status' => [ 'publish', 'draft', 'private', 'pending', 'future' ], 'fields' => 'ids', 'numberposts' => self::BATCH, 'posts_per_page' => self::BATCH, 'offset' => 0, 'suppress_filters' => true, 'no_found_rows' => true ] );
+            if ( ! is_array( $ids ) ) { return self::error( 'target_scan', 'Native URL candidates could not be inspected.', 503 ); }
+            foreach ( $ids as $id ) {
+                $native = self::native_url( 'post_type:' . $name, 'post', is_object( $id ) ? (int) $id->ID : (int) $id ); if ( is_wp_error( $native ) ) { continue; }
+                $identity = self::owned_url( $native ); if ( ! is_wp_error( $identity ) && $identity['identity'] === $wanted['identity'] ) { return $name; }
+            }
+        }
+        return '';
     }
     /** Enumerate actual native links, preserving hierarchy, taxonomy and language. */
     public static function resolve( string $url, ?string $resource_hint = null, ?string $language = null ) {

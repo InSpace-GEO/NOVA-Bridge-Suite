@@ -7,9 +7,10 @@ function wp_parse_url($v){return parse_url($v);} function get_option($key,$defau
 function has_filter($name){return !empty($GLOBALS['wpml']) && $name==='wpml_element_language_details';}
 function sanitize_title($v){return trim(preg_replace('/[^a-z0-9]+/','-',strtolower($v)),'-');}
 $links=[1=>'https://site.example/sub/parent/shared/',2=>'https://site.example/sub/other/shared/',3=>'https://site.example/sub/parent/',4=>'https://site.example/sub/en/parent/shared/'];$term_links=[10=>'https://site.example/sub/product-category/floor/',11=>'https://site.example/sub/product-category/floor/wood/'];
-function get_posts($args){$ids=($args['post_type']==='page')?array_keys($GLOBALS['links']):[];return array_slice($ids,$args['offset'], $args['posts_per_page']);}
+function get_posts($args){$ids=($args['post_type']==='page')?array_keys($GLOBALS['links']):($args['post_type']==='listing'?array_keys(array_filter($GLOBALS['hidden_links'],static function($l)use($args){return !isset($args['name'])||basename($l)===$args['name'];})):[]);return array_slice($ids,$args['offset'], $args['posts_per_page']);}
+$hidden_links=[20=>'https://site.example/sub/parent/listed-item/'];function get_post_types($args=[],$output='names'){return ['page'=>(object)['name'=>'page','public'=>true],'listing'=>(object)['name'=>'listing','public'=>true,'show_ui'=>false]];}
 function get_terms($args){return array_slice(array_keys($GLOBALS['term_links']),$args['offset'],$args['number']);}
-function get_permalink($id){return $GLOBALS['links'][$id]??'';} function get_term_link($id,$taxonomy=''){return $GLOBALS['term_links'][$id]??'';}
+function get_permalink($id){return $GLOBALS['links'][$id]??($GLOBALS['hidden_links'][$id]??'');} function get_term_link($id,$taxonomy=''){return $GLOBALS['term_links'][$id]??'';}
 function get_term($id,$taxonomy=''){return (object)['term_id'=>$id,'term_taxonomy_id'=>$id+100];}
 function get_taxonomy($name){return $name==='product_cat' ? (object)['rewrite'=>['hierarchical'=>true]] : null;}
 function get_post_type_object($name){return in_array($name,['page','post'],true)?(object)['hierarchical'=>$name==='page']:null;}
@@ -38,4 +39,5 @@ $new=good(Target::creation('post_type:page','https://site.example/sub/parent/new
 $new=good(Target::creation('taxonomy:product_cat','https://site.example/sub/product-category/floor/new-category/'),'Plan new category hierarchy.');check($new['parent']===10 && $new['slug']==='new-category','Category parent comes from the actual native URL.');
 bad(Target::creation('taxonomy:product_cat','https://site.example/sub/wrong/new-category/'),'create_route');bad(Target::creation('post_type:page',$links[1]),'target_exists');bad(Target::creation('post_type:page','https://site.example/sub/missing/new/'),'target_not_found');bad(Target::creation('post_type:page','https://site.example/sub/new/', 'en'),'create_language_unsupported');
 $post=good(Target::creation('post_type:post','https://site.example/sub/blog/new-post/'),'Plan native fixed-prefix post permalinks.');check($post['slug']==='new-post' && $post['parent']===0,'Static blog route is not mistaken for a page parent.');$options['permalink_structure']='/%year%/%postname%/';bad(Target::creation('post_type:post','https://site.example/sub/2026/new-post/'),'create_route');
+bad(Target::creation('post_type:page','https://site.example/sub/parent/listed-item/'),'target_exists');
 echo "PASS $checks mapped URL ownership and routing checks.\n";

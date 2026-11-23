@@ -20,6 +20,7 @@ function pll_get_post_language( $id, $field = 'slug' ) { $code = $GLOBALS['post_
 function pll_set_post_language( $id, $code ) { ++$GLOBALS['assignments']; $GLOBALS['post_languages'][$id] = $code; }
 function get_posts( $args ) { $ids = array_filter( array_keys( $GLOBALS['links'] ), static function ( $id ) use ( $args ) { return ( $GLOBALS['native_posts'][$id]->post_type ?? 'page' ) === $args['post_type']; } ); return array_slice( $ids, $args['offset'], $args['posts_per_page'] ); }
 function get_permalink( $id ) { return $GLOBALS['links'][$id] ?? ''; }
+function get_post_types( $args = [], $output = 'names' ) { return [ 'page' => (object) [ 'name' => 'page', 'public' => true ], 'listing' => (object) [ 'name' => 'listing', 'public' => true, 'show_ui' => false ] ]; }
 function get_post( $id ) { return $GLOBALS['native_posts'][$id] ?? null; }
 class Language_Rewrite { public $structure = '/%pagename%/'; public function get_page_permastruct() { return $this->structure; } public function get_extra_permastruct( $type ) { return '/cases/%case_study%/'; } }
 class Nova_Bridge_Suite_Document_Mapping { public static function resources() { return array_map( static function ( $type ) { return [ 'id' => 'post_type:' . $type, 'type' => 'post_type', 'post_type' => $type, 'availability' => 'available', 'can_inspect_existing' => true ]; }, [ 'page', 'post', 'case_study' ] ); } }
@@ -63,6 +64,8 @@ $native_posts[10]->post_type = 'post'; bad( Language::existing( 'post_type:page'
 $nested = good( Language::creation( 'post_type:page', 'https://example.test/services/new/', 'nl-NL' ), 'An existing default-language native parent is supported' ); check( $nested['parent'] === 10, 'Parent resolves by exact native URL rather than guessed slug' );
 $post_languages[10] = 'nl-be'; bad( Language::creation( 'post_type:page', 'https://example.test/services/new/', 'nl-NL' ), 'A nondefault native parent is rejected despite its URL' ); $post_languages[10] = 'de-de';
 bad( Language::creation( 'post_type:page', $links[10], 'nl-NL' ), 'Existing native URL ownership cannot be taken over' );
+$links[90] = 'https://example.test/services/listed-item/'; $native_posts[90] = (object) [ 'ID' => 90, 'post_type' => 'listing', 'post_name' => 'listed-item' ]; $post_languages[90] = 'de-de';
+bad( Language::creation( 'post_type:page', $links[90], 'nl-NL' ), 'A URL owned by a non-editable public post type cannot be shadowed by a new page' ); unset( $links[90], $native_posts[90], $post_languages[90] );
 $post_languages[20] = 'nl-nl'; good( Language::assign( 20, $german ), 'The newly reserved page receives only the site default language' ); check( $post_languages[20] === 'de-de' && $assignments === 1, 'Default assignment does not follow the Dutch content metadata' );
 good( Language::assign( 20, $german ), 'Language assignment is idempotent on retry' ); check( $assignments === 1, 'Repeated assignment does not repeat a native mutation' );
 good( Language::verify( 'post_type:page', 20, $german ), 'Default locale and slug are verified on the native page' );

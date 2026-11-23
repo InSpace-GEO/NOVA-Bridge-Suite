@@ -84,9 +84,8 @@ final class Nova_Bridge_Suite_Stored_Layout_Language {
             $parent_url = $wanted['origin'] . $sides[0] . implode( '/', $segments ) . $sides[1]; $resolved = Nova_Bridge_Suite_Mapped_Content_Target::resolve( $parent_url, $resource );
             if ( is_wp_error( $resolved ) || pll_get_post_language( $resolved['reference_id'], 'slug' ) !== $context['code'] ) { return self::error( 'The requested native parent page must already exist in the same Polylang language.' ); } $parent = $resolved['reference_id'];
         }
-        $occupied = Nova_Bridge_Suite_Mapped_Content_Target::resolve( $url );
-        if ( ! is_wp_error( $occupied ) ) { return self::error( 'An existing native item already owns the planned URL.' ); }
-        if ( $occupied->get_error_code() !== 'nova_mapped_target_not_found' ) { return $occupied; }
+        $free = Nova_Bridge_Suite_Mapped_Content_Target::unoccupied( $url, $slug );
+        if ( is_wp_error( $free ) ) { return 'nova_mapped_target_exists' === $free->get_error_code() ? self::error( 'An existing native item already owns the planned URL.' ) : $free; }
         return [ 'slug' => $slug, 'parent' => $parent, 'target_url' => $wanted['identity'], 'language' => $context['locale'], 'native_language' => $context ];
     }
     public static function with_context( array $target, callable $work ) {
